@@ -1,0 +1,42 @@
+name: Real-estate CI
+
+# Lint and offline tests of the real-estate harvester (real-estate/). The app's checks are in ci.yml.
+on:
+  pull_request:
+    paths: ['real-estate/**', '.github/workflows/real-estate-*.yml']
+  push:
+    branches-ignore: [master]
+    paths: ['real-estate/**', '.github/workflows/real-estate-*.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-estate-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: real-estate
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: real-estate/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest -q
+      - name: Encryption round trip
+        env:
+          HARVEST_PASSPHRASE: ci-only-test-passphrase
+        run: |
+          echo "hello" > /tmp/plain
+          scripts/crypt.sh encrypt /tmp/plain /tmp/plain.enc
+          scripts/crypt.sh decrypt /tmp/plain.enc /tmp/back
+          cmp /tmp/plain /tmp/back

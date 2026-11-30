@@ -13,3 +13,14 @@ regression-output
 
 # Construction snapshot (npm run construction:fetch; deployed by the daily workflow, never committed)
 public/data/construction.json
+
+# Real-estate harvester (real-estate/): local state, exports, venv
+real-estate/.venv
+real-estate/state
+real-estate/out
+real-estate/.warp
+real-estate/warp.log
+__pycache__
+*.egg-info
+.pytest_cache
+.ruff_cache

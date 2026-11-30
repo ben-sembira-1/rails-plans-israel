@@ -47,6 +47,7 @@ with sign-in, also fill in the Firebase web-app config (see [docs/FIREBASE.md](d
 | `src/auth/`             | Firebase sign-in, approval flow, admin panel, saved position    |
 | `firestore.rules`       | Server-side access rules                                        |
 | `scripts/version.ts`    | Version-bump check used by CI                                   |
+| `real-estate/`          | Separate Python tool: Yad2/Madlan/Facebook listings harvester   |
 
 ## Releases
 

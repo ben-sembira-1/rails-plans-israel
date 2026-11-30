@@ -1,0 +1,146 @@
+name: Real-estate harvest
+
+# Twice a day: harvest Yad2, Madlan and Facebook listings into real-estate/state/listings.db (see
+# real-estate/README.md). This repository is public, so everything this job stores (the database in the `state`
+# release, the run artifact) is encrypted with the HARVEST_PASSPHRASE secret; the job refuses to run without it.
+on:
+  schedule:
+    # Off the top of the hour, when GitHub delays or drops scheduled jobs. 05:17 / 17:17 in Israel (winter).
+    - cron: '17 3 * * *'
+    - cron: '17 15 * * *'
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: 'Comma separated: yad2,madlan,facebook'
+        default: 'yad2,madlan,facebook'
+      deals:
+        description: 'Comma separated: rent,sale'
+        default: 'rent,sale'
+      max_pages:
+        description: 'Smoke test: max Yad2 pages per query (empty = full crawl)'
+        default: ''
+
+permissions:
+  contents: write # the encrypted state is kept as an asset of the `state` release
+
+concurrency:
+  group: real-estate-harvest # never two runs on the same state
+  cancel-in-progress: false
+
+env:
+  STATE_TAG: state
+  YAD2_WARP_DIR: ${{ github.workspace }}/real-estate/.warp # used by real-estate/scripts/warp-proxy.sh
+
+defaults:
+  run:
+    working-directory: real-estate
+
+jobs:
+  harvest:
+    # Scheduled runs are off until the owner sets the repository variable REAL_ESTATE_HARVEST=true: running this
+    # breaks the sites' terms without their permission (real-estate/README.md, "Privacy and terms").
+    if: github.event_name == 'workflow_dispatch' || vars.REAL_ESTATE_HARVEST == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HARVEST_PASSPHRASE: ${{ secrets.HARVEST_PASSPHRASE }}
+    steps:
+      - name: Require encryption in a public repository
+        working-directory: .
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          if [ "$private" != "true" ] && [ -z "$HARVEST_PASSPHRASE" ]; then
+            echo "::error::This repository is public: add the HARVEST_PASSPHRASE secret so the harvested data is stored encrypted (real-estate/README.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: real-estate/pyproject.toml
+
+      - name: Install
+        run: pip install .
+
+      - name: Restore state from the state release
+        run: |
+          mkdir -p state
+          if gh release download "$STATE_TAG" --pattern listings.db.gz.enc --dir state --clobber; then
+            scripts/crypt.sh decrypt state/listings.db.gz.enc state/listings.db.gz
+            gunzip -f state/listings.db.gz
+            echo "Restored state: $(du -h state/listings.db | cut -f1)"
+          else
+            echo "No previous state: first run"
+          fi
+
+      # Free fallback route, used only when Yad2/Madlan refuse the runner's own IP.
+      # Turn it off with the repository variable WARP_FALLBACK=false.
+      - name: Cache WARP account
+        if: vars.WARP_FALLBACK != 'false'
+        uses: actions/cache@v6
+        with:
+          path: real-estate/.warp
+          key: real-estate-warp-account-v1
+
+      - name: Start the Cloudflare WARP fallback proxy
+        if: vars.WARP_FALLBACK != 'false'
+        continue-on-error: true
+        run: |
+          nohup scripts/warp-proxy.sh 40000 > warp.log 2>&1 &
+          for _ in $(seq 1 45); do
+            if (exec 3<>/dev/tcp/127.0.0.1/40000) 2>/dev/null; then
+              echo "FALLBACK_PROXIES=socks5h://127.0.0.1:40000" >> "$GITHUB_ENV"
+              echo "WARP fallback ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::warning::The WARP fallback did not start"
+          tail -20 warp.log
+
+      - name: Harvest
+        timeout-minutes: 270
+        env:
+          PROXY_URL: ${{ secrets.PROXY_URL }} # optional, e.g. an Israeli residential proxy
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }} # optional, enables Facebook
+          SOURCES: ${{ inputs.sources || 'yad2,madlan,facebook' }}
+          DEALS: ${{ inputs.deals || 'rent,sale' }}
+          MAX_PAGES: ${{ inputs.max_pages }}
+        run: |
+          args=(run --db state/listings.db --out out --sources "$SOURCES" --deals "$DEALS")
+          if [ -n "$MAX_PAGES" ]; then args+=(--max-pages "$MAX_PAGES"); fi
+          python -m ilre "${args[@]}"
+
+      - name: Save the encrypted state to the state release
+        if: always()
+        run: |
+          [ -f state/listings.db ] || { echo "Nothing to save"; exit 0; }
+          # Fold the write-ahead log into the file, in case the harvest step was interrupted.
+          python -c "import sqlite3; c = sqlite3.connect('state/listings.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
+          gzip -kf state/listings.db
+          mkdir -p enc
+          files=()
+          for f in state/listings.db.gz out/listings_active.csv.gz out/events_this_run.csv.gz out/summary.json; do
+            if [ -f "$f" ]; then
+              scripts/crypt.sh encrypt "$f" "enc/$(basename "$f").enc"
+              files+=("enc/$(basename "$f").enc")
+            fi
+          done
+          if ! gh release view "$STATE_TAG" > /dev/null 2>&1; then
+            gh release create "$STATE_TAG" --prerelease --latest=false --title "Real-estate harvest state (encrypted)" \
+              --notes "Rolling, encrypted state of the Real-estate harvest workflow. Overwritten on every run. Not an app release. See real-estate/README.md."
+          fi
+          gh release upload "$STATE_TAG" "${files[@]}" --clobber
+
+      - name: Keep this run's encrypted exports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-estate-${{ github.run_number }}
+          path: real-estate/enc/
+          if-no-files-found: ignore
+          retention-days: 30
