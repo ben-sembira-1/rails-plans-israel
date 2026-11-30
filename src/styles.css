@@ -1951,10 +1951,12 @@ h3 {
   white-space: pre-wrap;
 }
 
+/* 12px around the field, so its 4px focus ring (outline + offset) still leaves 8px to the buttons. */
 .comment-form {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   align-items: flex-end;
+  margin-bottom: 4px;
 }
 
 .comment-form textarea {
