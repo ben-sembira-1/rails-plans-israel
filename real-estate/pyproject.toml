@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "il-realestate-harvester"
+version = "0.1.0"
+description = "Periodic harvest of Israeli real-estate listings (Yad2, Madlan, Facebook) into a SQLite history"
+requires-python = ">=3.10"
+dependencies = [
+    # Yad2 + Madlan clients (curl_cffi browser TLS fingerprint, session renewal, fallback routes).
+    # Pinned to a commit: the sites change their APIs, bump this deliberately after testing.
+    "israel-scraping @ git+https://github.com/Lomchat/israel-scraping@6da9f0c1f43949c00f4fc5346af7fc86a16c7f46",
+    "apify-client>=3.5,<4",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+ilre = "ilre.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"

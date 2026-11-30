@@ -1,0 +1,39 @@
+# Harvest configuration. Anything not set here uses the defaults in src/ilre/config.py.
+# Secrets never go here: PROXY_URL, FALLBACK_PROXIES and APIFY_TOKEN come from the environment.
+
+store_raw: true # keep each listing's raw payload (compressed) in the database
+
+yad2:
+  deals: [rent, sale]
+  regions: [1, 2, 3, 4, 5, 6, 7] # all of Yad2's regions = the whole country
+  delay: 0.75 # s between requests. Measured OK up to ~3 req/s; don't go below 0.4
+  details_for_new: 300 # extra requests per run: description + dates of new listings
+
+madlan:
+  deals: [rent, sale]
+  delay: 1.0 # ~50 requests for the whole country, no reason to go faster
+
+facebook:
+  # Needs the APIFY_TOKEN secret. Without it, or without URLs below, Facebook is skipped.
+  max_posts_per_group: 200 # cost cap per group per run
+  max_items_per_marketplace_url: 300
+  first_run_lookback: '7 days'
+
+  # Public groups only. Add the groups you care about (open each one in a browser first and
+  # check it's public). deal/city are hints used when a post doesn't say.
+  groups: []
+  #  - url: https://www.facebook.com/groups/<group-id-or-slug>
+  #    deal: rent
+  #    city: תל אביב יפו
+  #  - url: https://www.facebook.com/groups/<another-group>
+  #    deal: sale
+
+  # Marketplace property categories, by location. Open the URL in a browser while logged out
+  # and check it shows listings before adding it.
+  marketplace: []
+  #  - url: https://www.facebook.com/marketplace/category/propertyrentals?latitude=32.0853&longitude=34.7818&radius=20
+  #    deal: rent
+  #    city: תל אביב יפו
+  #  - url: https://www.facebook.com/marketplace/category/propertyforsale?latitude=32.0853&longitude=34.7818&radius=20
+  #    deal: sale
+  #    city: תל אביב יפו

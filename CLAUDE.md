@@ -5,6 +5,9 @@ Guidance for AI agents working in this repository.
 - Target and requirements: [docs/TARGET.md](docs/TARGET.md). Sign-in setup: [docs/FIREBASE.md](docs/FIREBASE.md).
   Map setup: [docs/GOOGLE_MAPS.md](docs/GOOGLE_MAPS.md). City construction data (daily job, sources, mapping):
   [docs/CONSTRUCTION.md](docs/CONSTRUCTION.md).
+- `real-estate/` is a separate Python tool (a Yad2/Madlan/Facebook listings harvester, not part of the site), with its
+  own workflows `real-estate-harvest.yml` and `real-estate-ci.yml`. See [real-estate/README.md](real-estate/README.md).
+  Before committing changes there: `ruff check .` and `pytest -q` in that folder.
 - Stack: Vite + React + TypeScript (strictest settings), Google Maps via `@vis.gl/react-google-maps`, Firebase Auth +
   Firestore.
 - Data: `src/data/network.json`, validated by `src/data/schema.ts` (tests fail on invalid data). Time values are
