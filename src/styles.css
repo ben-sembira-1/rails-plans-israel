@@ -32,7 +32,12 @@
   --shadow-float: 0 1px 2px rgb(23 32 42 / 10%), 0 6px 20px rgb(23 32 42 / 12%);
   --panel-w: 380px;
   --thumb: 16px;
-  --peek: 84px;
+  --peek: calc(84px + var(--safe-bottom));
+
+  /* iPhone safe areas (home indicator, notch in landscape); 0 elsewhere. Needs viewport-fit=cover (index.html). */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 
   color-scheme: light;
 }
@@ -221,6 +226,10 @@ h3 {
 .app {
   display: flex;
   flex-direction: column;
+
+  /* Keep the content clear of the notch in landscape. */
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 
 .workspace {
@@ -1366,7 +1375,7 @@ h3 {
 /* Toast */
 .toast {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(24px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 3000;
@@ -2128,7 +2137,7 @@ h3 {
     z-index: 1040;
     height: calc(var(--sheet-h) - var(--drag, 0px));
     max-height: calc(100dvh - 60px);
-    padding: 0 14px 14px;
+    padding: 0 14px calc(14px + var(--safe-bottom));
     border-top: 1px solid var(--rule);
     border-radius: var(--radius-float) var(--radius-float) 0 0;
     box-shadow: 0 -6px 24px rgb(23 32 42 / 14%);
