@@ -67,7 +67,7 @@ export function centerZoom(accuracy: number): number {
   return 12;
 }
 
-const nameFormat = new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeStyle: 'short' });
+const nameFormat = new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 'short' });
 
 const DEFAULT_NAME = 'מיקום שמור, ';
 

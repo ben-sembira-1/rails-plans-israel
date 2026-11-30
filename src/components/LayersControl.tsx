@@ -4,6 +4,7 @@ import { ConstructionLegend, type ConstructionPanelInfo } from '../construction/
 import type { LineId } from '../domain/lines.ts';
 import { statusLine, type LocationState } from '../domain/location.ts';
 import { Legend, type LegendProps } from './Legend.tsx';
+import { useRoomAbove } from './useRoomAbove.ts';
 
 export interface LocationPanelInfo {
   readonly state: LocationState;
@@ -54,6 +55,8 @@ export function LayersControl({
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  useRoomAbove(open, root, pop);
   const someHidden =
     legend.hidden.size > 0 ||
     (construction !== undefined && [...construction.hidden].some((l) => l !== 'requested'));
@@ -79,7 +82,7 @@ export function LayersControl({
       {/* Google lays out its controls left to right; the picker is Hebrew. */}
       <div className="layers-ctl" dir="rtl" ref={root}>
         {open && (
-          <div className="layers-pop" id={id} role="region" aria-label="שכבות">
+          <div className="layers-pop" id={id} role="region" aria-label="שכבות" ref={pop}>
             <h3>קווים</h3>
             <Legend
               {...legend}

@@ -1,6 +1,7 @@
 import { ControlPosition, MapControl } from '@vis.gl/react-google-maps';
 import { useEffect, useId, useRef } from 'react';
 import { helpFor, type LocationState } from '../domain/location.ts';
+import { useRoomAbove } from '../components/useRoomAbove.ts';
 import { currentDevice } from './geolocation.ts';
 
 /** How to turn location on, for the error in `state`, with the steps for this platform. */
@@ -55,8 +56,10 @@ export function LocateControl({
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const help = showHelp && state.kind === 'error' ? state : null;
   const helpOpen = help !== null;
+  useRoomAbove(helpOpen, root, pop);
 
   useEffect(() => {
     if (!helpOpen) return undefined;
@@ -86,7 +89,7 @@ export function LocateControl({
     <MapControl position={ControlPosition.RIGHT_BOTTOM}>
       <div className="locate-ctl" dir="rtl" ref={root}>
         {help && (
-          <div className="locate-pop" id={id} role="region" aria-label="עזרה במיקום">
+          <div className="locate-pop" id={id} role="region" aria-label="עזרה במיקום" ref={pop}>
             <LocationHelp state={help} onRetry={onLocate} onClose={onCloseHelp} />
           </div>
         )}
