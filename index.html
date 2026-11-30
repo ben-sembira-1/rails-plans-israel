@@ -2,7 +2,8 @@
 <html lang="he" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- viewport-fit=cover: the page reaches under the iPhone home indicator; styles.css pads for it (--safe-*). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       name="description"
       content="הקווים האדום, הסגול והירוק, המטרו ורכבת ישראל בגוש דן על מפה, עם ציר זמן של פתיחות ועבודות"
@@ -19,6 +20,13 @@
     <meta name="twitter:card" content="summary_large_image" />
     <title>הרכבת הקלה והמטרו בגוש דן – ציר זמן</title>
     <link rel="icon" href="/rails-plans-israel/favicon.svg" type="image/svg+xml" />
+    <!-- Home screen web app (iPhone "Add to Home Screen", Android "Install app"). -->
+    <link rel="manifest" href="/rails-plans-israel/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/rails-plans-israel/icons/icon-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="רכבות גוש דן" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
