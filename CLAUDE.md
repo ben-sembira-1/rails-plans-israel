@@ -48,3 +48,15 @@ Guidance for AI agents working in this repository.
   `.gitattributes`), so embed them with
   `https://media.githubusercontent.com/media/ben-sembira-1/rails-plans-israel/pr-assets/pr-<number>/<file>`;
   `raw.githubusercontent.com` serves the LFS pointer, not the image.
+- **Finishing your own PR: label it, run the agent, work its threads in a loop.** When the change is done:
+  1. Give the PR exactly one release label: `release:patch` for fixes, docs and small changes, `release:minor` for
+     new features (`release:major` only when the owner asks). Wait for `version-check`'s version commit.
+  2. Add the `agent:finish` label and wait for the `PR agent` run to finish.
+  3. Go through every unresolved review thread. The bot's comments can be noise or plain wrong, so **verify every
+     claim before acting on it**: open the image it cites, measure, read the code, reproduce. Then either fix it
+     (push, reply on the thread with the commit and what changed, resolve it) or ignore it (reply why: the claim is
+     wrong, it is out of scope, or it needs the owner's product decision; resolve it).
+  4. A new commit has no `agent-verdict`, so after pushing a fix add `agent:finish` again and repeat 2–4 until a run
+     adds no new unresolved thread.
+  5. Finish with a summary for the owner: every comment you fixed (what changed) and every comment you ignored
+     (why).
