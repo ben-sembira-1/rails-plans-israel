@@ -10,6 +10,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:cert": "bash scripts/dev-cert.sh",
+    "dev:https": "DEV_HTTPS=1 vite --host",
+    "preview:https": "DEV_HTTPS=1 vite preview --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",

@@ -20,8 +20,22 @@ import { changesBetween } from './domain/changes.ts';
 import { worksEvents } from './domain/events.ts';
 import type { LayerId, LineId } from './domain/lines.ts';
 import { markersFor } from './domain/markers.ts';
+import {
+  defaultName,
+  isDefaultName,
+  isFresh,
+  precisionNote,
+  precisionOf,
+  type Fix,
+  type LocationState,
+} from './domain/location.ts';
 import { nearestStepIndex, STEPS, timeFromSearch, TODAY, withTime } from './domain/time.ts';
+import { browserGeolocator, currentDevice, type Geolocator } from './location/geolocation.ts';
+import { LocateControl } from './location/LocateControl.tsx';
+import { LocationLayer } from './location/LocationLayer.tsx';
+import { useLiveLocation } from './location/useLiveLocation.ts';
 import type { MapsConfig } from './map/config.ts';
+import { useAddressOf } from './places/geocode.ts';
 import { placeFromGoogle } from './places/google.ts';
 import { CandidateCard, SavedPlaceCard } from './places/PlaceCards.tsx';
 import { PlaceDetailsPanel } from './places/PlaceDetailsPanel.tsx';
@@ -46,6 +60,14 @@ export interface AppProps {
   readonly page?: React.ReactNode;
   /** Overrides the construction snapshot (tests); by default it is loaded from the site. */
   readonly construction?: ConstructionState;
+  /** Overrides the browser's geolocation (tests). */
+  readonly geolocator?: Geolocator;
+}
+
+/** The user's own location as the place being added: how precise it was, and whether the pin was moved. */
+interface MyLocation {
+  readonly accuracy: number;
+  readonly moved: boolean;
 }
 
 interface Details {
@@ -81,9 +103,25 @@ function MapArea({
   highlight,
   focus,
   controls,
+  location,
+  centerKey,
+  onPickMyLocation,
+  myLocation,
+  onMoveCandidate,
+  onAddress,
 }: {
   /** Map controls (the layers picker), placed by Google next to its own controls. */
   controls: React.ReactNode;
+  location: LocationState;
+  /** A new value centers the map on the user's location. */
+  centerKey: number;
+  /** A tap on the user's location dot (to save it as a place). */
+  onPickMyLocation: () => void;
+  /** Set while the candidate is the user's own location. */
+  myLocation: MyLocation | null;
+  onMoveCandidate: (lat: number, lng: number) => void;
+  /** The street address found for the user's own location. */
+  onAddress: (lat: number, lng: number, address: string) => void;
   highlight: LineId | null;
   focus: { readonly key: number; readonly points: readonly LatLng[] } | null;
   network: Network;
@@ -110,6 +148,7 @@ function MapArea({
     },
     [onPick],
   );
+  useAddressOf(myLocation ? candidate : null, onAddress);
 
   return (
     <>
@@ -136,6 +175,11 @@ function MapArea({
             }
           : {})}
       >
+        <LocationLayer
+          state={location}
+          center={centerKey}
+          {...(store ? { onSelect: onPickMyLocation } : {})}
+        />
         {store && (
           <PlacesLayer
             places={places}
@@ -144,6 +188,7 @@ function MapArea({
             onSelect={onSelect}
             card={card}
             onCloseCard={onCloseCard}
+            {...(myLocation ? { onMoveCandidate } : {})}
           />
         )}
         {controls}
@@ -171,6 +216,7 @@ export function App({
   headerActions,
   page,
   construction: constructionOverride,
+  geolocator,
 }: AppProps) {
   // A shared link's time (`?t=`) wins over the user's saved position.
   const [time, setTime] = useState(
@@ -271,6 +317,42 @@ export function App({
   const [candidate, setCandidate] = useState<NewPlace | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const selected = places.items.find((p) => p.id === selectedId) ?? null;
+  const [myLocation, setMyLocation] = useState<MyLocation | null>(null);
+
+  const geo = useMemo(() => geolocator ?? browserGeolocator(), [geolocator]);
+  const {
+    state: location,
+    enabled: locationOn,
+    start: startLocation,
+    stop: stopLocation,
+  } = useLiveLocation(geo);
+  const [centerKey, setCenterKey] = useState(0);
+  const [locationHelp, setLocationHelp] = useState(false);
+  // The "my location" button: turns location on, or centers on it again; a failure opens the help card.
+  const locate = useCallback(() => {
+    if (location.kind !== 'tracking') startLocation();
+    setLocationHelp(true);
+    setCenterKey((k) => k + 1);
+  }, [location.kind, startLocation]);
+  // The layers picker's switch. Its row shows any error with a link to the help, so the card doesn't pop up too.
+  const toggleLocation = useCallback(
+    (on: boolean) => {
+      setLocationHelp(false);
+      if (on) {
+        startLocation();
+        setCenterKey((k) => k + 1);
+      } else {
+        stopLocation();
+      }
+    },
+    [startLocation, stopLocation],
+  );
+  const openLocationHelp = useCallback(() => {
+    setLocationHelp(true);
+  }, []);
+  const closeLocationHelp = useCallback(() => {
+    setLocationHelp(false);
+  }, []);
 
   useEffect(() => {
     onTimeChange?.(time);
@@ -288,11 +370,50 @@ export function App({
   const pick = useCallback((p: NewPlace) => {
     setCandidate(p);
     setSelectedId(null);
+    setMyLocation(null);
   }, []);
 
   const select = useCallback((id: string) => {
     setCandidate(null);
     setSelectedId(id);
+    setMyLocation(null);
+  }, []);
+
+  // A tap on the location dot: the spot becomes the place being added, from a fresh reading.
+  const pickMyLocation = useCallback(() => {
+    const use = (fix: Fix) => {
+      setCandidate({
+        googlePlaceId: '',
+        name: defaultName(new Date()),
+        address: '',
+        lat: fix.lat,
+        lng: fix.lng,
+      });
+      setSelectedId(null);
+      setMyLocation({ accuracy: fix.accuracy, moved: false });
+    };
+    if (location.kind === 'tracking' && isFresh(location.fix, Date.now())) {
+      use(location.fix);
+      return;
+    }
+    geo.once().then(use, () => {
+      setToast('לא הצלחנו לקבל מיקום עדכני. נסו שוב.');
+    });
+  }, [location, geo]);
+
+  // Dragging the pin corrects the spot before saving.
+  const moveCandidate = useCallback((lat: number, lng: number) => {
+    setCandidate((c) => (c ? { ...c, lat, lng } : c));
+    setMyLocation((m) => (m ? { ...m, moved: true } : m));
+  }, []);
+
+  // The address found for the spot; it also becomes the name, unless the user has typed one.
+  const setMyAddress = useCallback((lat: number, lng: number, address: string) => {
+    setCandidate((c) => {
+      if (c?.googlePlaceId !== '' || c.lat !== lat || c.lng !== lng) return c;
+      const auto = isDefaultName(c.name) || c.name === c.address;
+      return { ...c, address, name: auto ? address : c.name };
+    });
   }, []);
 
   let card: React.ReactNode = null;
@@ -301,15 +422,29 @@ export function App({
       <CandidateCard
         place={candidate}
         onSave={async () => {
-          const id = await store.addPlace(candidate);
+          const id = await store.addPlace({ ...candidate, name: candidate.name.trim() });
           select(id);
         }}
-        onShowDetails={() => {
-          setDetails({ googlePlaceId: candidate.googlePlaceId, name: candidate.name });
-        }}
+        {...(candidate.googlePlaceId === ''
+          ? {}
+          : {
+              onShowDetails: () => {
+                setDetails({ googlePlaceId: candidate.googlePlaceId, name: candidate.name });
+              },
+            })}
         onCancel={() => {
           setCandidate(null);
+          setMyLocation(null);
         }}
+        {...(myLocation
+          ? {
+              onRename: (name: string) => {
+                setCandidate((c) => (c ? { ...c, name } : c));
+              },
+              notice: precisionNote(myLocation.accuracy, myLocation.moved, currentDevice()),
+              canSave: myLocation.moved || precisionOf(myLocation.accuracy) !== 'coarse',
+            }
+          : {})}
       />
     );
   } else if (store && selected) {
@@ -318,9 +453,13 @@ export function App({
         key={selected.id}
         store={store}
         place={selected}
-        onShowDetails={() => {
-          setDetails({ googlePlaceId: selected.googlePlaceId, name: selected.name });
-        }}
+        {...(selected.googlePlaceId === ''
+          ? {}
+          : {
+              onShowDetails: () => {
+                setDetails({ googlePlaceId: selected.googlePlaceId, name: selected.name });
+              },
+            })}
       />
     );
   }
@@ -398,22 +537,43 @@ export function App({
                 onCloseCard={() => {
                   setCandidate(null);
                   setSelectedId(null);
+                  setMyLocation(null);
                 }}
+                location={location}
+                centerKey={centerKey}
+                onPickMyLocation={pickMyLocation}
+                myLocation={myLocation}
+                onMoveCandidate={moveCandidate}
+                onAddress={setMyAddress}
                 highlight={highlight}
                 focus={focus}
                 controls={
-                  <LayersControl
-                    hidden={hidden}
-                    onToggle={toggleLayer}
-                    onHighlight={setHighlight}
-                    onFocusLine={focusLine}
-                    construction={{
-                      state: construction,
-                      counts: constructionCounts,
-                      hidden: constructionHidden,
-                      onToggle: toggleConstruction,
-                    }}
-                  />
+                  <>
+                    <LayersControl
+                      hidden={hidden}
+                      onToggle={toggleLayer}
+                      onHighlight={setHighlight}
+                      onFocusLine={focusLine}
+                      construction={{
+                        state: construction,
+                        counts: constructionCounts,
+                        hidden: constructionHidden,
+                        onToggle: toggleConstruction,
+                      }}
+                      location={{
+                        state: location,
+                        enabled: locationOn,
+                        onToggle: toggleLocation,
+                        onHelp: openLocationHelp,
+                      }}
+                    />
+                    <LocateControl
+                      state={location}
+                      showHelp={locationHelp}
+                      onLocate={locate}
+                      onCloseHelp={closeLocationHelp}
+                    />
+                  </>
                 }
               />
             ) : (

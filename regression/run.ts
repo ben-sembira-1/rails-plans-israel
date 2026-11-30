@@ -193,8 +193,10 @@ async function shoot(browser: Browser, v: Version, layout: Layout, scenario: Sce
   const context = await browser.newContext({
     viewport: { width: layout.width, height: layout.height },
     locale: 'he-IL',
+    ...scenario.context,
   });
   try {
+    await scenario.prepare?.(context);
     const page = await context.newPage();
     await page.goto(`http://localhost:${String(PORT)}/${v.label}/`, { waitUntil: 'load' });
     await page.waitForSelector('#root > *', { timeout: 30000 });

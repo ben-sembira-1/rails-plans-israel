@@ -13,3 +13,6 @@ regression-output
 
 # Construction snapshot (npm run construction:fetch; deployed by the daily workflow, never committed)
 public/data/construction.json
+
+# Local HTTPS certificate for testing on phones (npm run dev:cert); private keys, never committed
+.certs

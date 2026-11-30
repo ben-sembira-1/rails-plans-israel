@@ -17,6 +17,7 @@ export function PlacesLayer({
   onSelect,
   card,
   onCloseCard,
+  onMoveCandidate,
 }: {
   places: readonly SavedPlace[];
   candidate: NewPlace | null;
@@ -25,6 +26,8 @@ export function PlacesLayer({
   /** The card of the selected place or the candidate. */
   card: React.ReactNode;
   onCloseCard: () => void;
+  /** Makes the candidate's pin draggable (the user's own location, to correct it before saving). */
+  onMoveCandidate?: (lat: number, lng: number) => void;
 }) {
   const map = useMap();
   const selected = places.find((p) => p.id === selectedId) ?? null;
@@ -57,8 +60,17 @@ export function PlacesLayer({
       {candidate && (
         <AdvancedMarker
           position={{ lat: candidate.lat, lng: candidate.lng }}
-          title={candidate.name}
+          title={onMoveCandidate ? 'גררו את הסיכה כדי לתקן את המיקום' : candidate.name}
           zIndex={1001}
+          draggable={onMoveCandidate !== undefined}
+          {...(onMoveCandidate
+            ? {
+                onDragEnd: (e: google.maps.MapMouseEvent) => {
+                  const p = e.latLng;
+                  if (p) onMoveCandidate(p.lat(), p.lng());
+                },
+              }
+            : {})}
         >
           <Pin background="#e8590c" borderColor="#a33d05" glyphColor="#fff" />
         </AdvancedMarker>

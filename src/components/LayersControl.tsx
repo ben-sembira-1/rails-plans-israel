@@ -2,7 +2,44 @@ import { ControlPosition, MapControl } from '@vis.gl/react-google-maps';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ConstructionLegend, type ConstructionPanelInfo } from '../construction/ConstructionLegend.tsx';
 import type { LineId } from '../domain/lines.ts';
+import { statusLine, type LocationState } from '../domain/location.ts';
 import { Legend, type LegendProps } from './Legend.tsx';
+
+export interface LocationPanelInfo {
+  readonly state: LocationState;
+  /** Whether the user turned location on. */
+  readonly enabled: boolean;
+  /** Turning it on asks for permission (from this click) and starts watching; off stops watching. */
+  readonly onToggle: (on: boolean) => void;
+  /** Opens the "how to allow location" card. */
+  readonly onHelp: () => void;
+}
+
+/** "My location": on or off, how precise it is, and help when it doesn't work. */
+function LocationLegend({ state, enabled, onToggle, onHelp }: LocationPanelInfo) {
+  return (
+    <div className="legend" role="group" aria-label="מיקום">
+      <label className="layer-row">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            onToggle(e.target.checked);
+          }}
+        />
+        <span className="me-swatch" aria-hidden="true" />
+        <span className="layer-name">המיקום שלי</span>
+        {state.kind !== 'off' && <span className="count">{statusLine(state)}</span>}
+      </label>
+      {state.kind === 'error' && (
+        <button type="button" className="link layer-help" onClick={onHelp}>
+          איך מאפשרים מיקום?
+        </button>
+      )}
+      <p className="note layer-note">המיקום מוצג רק במכשיר שלכם, ולא נשמר אלא אם תשמרו אותו כמקום מעניין.</p>
+    </div>
+  );
+}
 
 /**
  * The layers picker: a button on the map, always visible, that opens the line and construction toggles. A dot on
@@ -11,8 +48,9 @@ import { Legend, type LegendProps } from './Legend.tsx';
  */
 export function LayersControl({
   construction,
+  location,
   ...legend
-}: LegendProps & { readonly construction?: ConstructionPanelInfo }) {
+}: LegendProps & { readonly construction?: ConstructionPanelInfo; readonly location?: LocationPanelInfo }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -60,6 +98,19 @@ export function LayersControl({
               <>
                 <h3>בנייה ועבודות בתל אביב–יפו</h3>
                 <ConstructionLegend {...construction} />
+              </>
+            )}
+            {location && (
+              <>
+                <h3>מיקום</h3>
+                <LocationLegend
+                  {...location}
+                  onHelp={() => {
+                    // The help card opens over the "my location" button; close the picker so both aren't open.
+                    setOpen(false);
+                    location.onHelp();
+                  }}
+                />
               </>
             )}
           </div>

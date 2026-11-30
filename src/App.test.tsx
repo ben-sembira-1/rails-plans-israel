@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { App } from './App.tsx';
 import { PLAY_EVENT_MS, PLAY_STEP_MS } from './components/TimelineBar.tsx';
 import { NETWORK } from './data/network.ts';
+import type { Fix, GeoError, Geolocator } from './location/geolocation.ts';
+import { PREF_KEY } from './location/useLiveLocation.ts';
 import { createMemoryStore } from './places/memoryStore.ts';
 
 const MAPS = { apiKey: 'test-key', mapId: 'test-map' };
@@ -12,7 +14,21 @@ vi.mock('@vis.gl/react-google-maps', () => ({
   APIProvider: ({ children }: { children: React.ReactNode }) => children,
   useMapsLibrary: () => null,
   MapControl: ({ children }: { children: React.ReactNode }) => children,
-  ControlPosition: { LEFT_BOTTOM: 6 },
+  ControlPosition: { LEFT_BOTTOM: 6, RIGHT_BOTTOM: 9 },
+}));
+vi.mock('./location/LocationLayer.tsx', () => ({
+  LocationLayer: ({
+    state,
+    onSelect,
+  }: {
+    state: { kind: string; fix?: { accuracy: number } };
+    onSelect?: () => void;
+  }) =>
+    state.kind === 'tracking' ? (
+      <button type="button" data-accuracy={state.fix?.accuracy} onClick={onSelect}>
+        location dot
+      </button>
+    ) : null,
 }));
 vi.mock('./components/MapView.tsx', () => ({
   MapView: ({
@@ -65,7 +81,38 @@ function eventsGroup() {
 beforeEach(() => {
   // The time is kept in the address (`?t=`); start every test from a clean one.
   window.history.replaceState(null, '', '/');
+  window.localStorage.clear();
 });
+
+/** A geolocation the test drives: `fix` and `fail` play the browser's callbacks. */
+function fakeGeo(permission: 'granted' | 'prompt' = 'prompt') {
+  let onFix: ((f: Fix) => void) | null = null;
+  let onError: ((e: GeoError) => void) | null = null;
+  const stop = vi.fn();
+  const geo = {
+    watch: vi.fn((f: (fix: Fix) => void, e: (error: GeoError) => void) => {
+      onFix = f;
+      onError = e;
+      return stop;
+    }),
+    once: vi.fn(() => Promise.reject(new Error('no fix'))),
+    permission: vi.fn(() => Promise.resolve(permission)),
+  } satisfies Geolocator;
+  return {
+    geo,
+    stop,
+    fix(accuracy = 12) {
+      act(() => {
+        onFix?.({ lat: 32.0744, lng: 34.792, accuracy, at: Date.now() });
+      });
+    },
+    fail(error: GeoError) {
+      act(() => {
+        onError?.(error);
+      });
+    },
+  };
+}
 
 describe('App', () => {
   it('starts at today and highlights the "today" event', () => {
@@ -367,5 +414,97 @@ describe('App', () => {
     render(<App network={NETWORK} maps={MAPS} />);
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['מידע על הרכבות']);
     expect(screen.queryByRole('button', { name: 'search result' })).toBeNull();
+  });
+
+  it('never asks for the location by itself', async () => {
+    const g = fakeGeo('granted');
+    render(<App network={NETWORK} maps={MAPS} geolocator={g.geo} />);
+    await act(() => Promise.resolve());
+    expect(g.geo.watch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'location dot' })).toBeNull();
+  });
+
+  it('resumes the location on the next visit only when permission is already granted', async () => {
+    window.localStorage.setItem(PREF_KEY, 'on');
+    const asked = fakeGeo('prompt');
+    const { unmount } = render(<App network={NETWORK} maps={MAPS} geolocator={asked.geo} />);
+    await act(() => Promise.resolve());
+    expect(asked.geo.watch).not.toHaveBeenCalled();
+    unmount();
+
+    const granted = fakeGeo('granted');
+    render(<App network={NETWORK} maps={MAPS} geolocator={granted.geo} />);
+    await act(() => Promise.resolve());
+    expect(granted.geo.watch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows my location from the "my location" button, and turns it off from the layers picker', async () => {
+    const g = fakeGeo();
+    render(<App network={NETWORK} maps={MAPS} geolocator={g.geo} />);
+    await userEvent.click(screen.getByRole('button', { name: 'המיקום שלי' }));
+    expect(g.geo.watch).toHaveBeenCalledTimes(1);
+    g.fix(12);
+    expect(screen.getByRole('button', { name: 'location dot' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'שכבות' }));
+    const row = screen.getByRole('checkbox', { name: /המיקום שלי/ });
+    expect(row).toBeChecked();
+    expect(screen.getByRole('group', { name: 'מיקום' })).toHaveTextContent('±12 מ׳');
+    await userEvent.click(row);
+    expect(g.stop).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'location dot' })).toBeNull();
+    expect(window.localStorage.getItem(PREF_KEY)).toBe('off');
+    // Hiding the location is not "some layers hidden": it is off until the user turns it on.
+    expect(
+      within(screen.getByRole('button', { name: 'שכבות' })).queryByLabelText('חלק מהשכבות מוסתרות'),
+    ).toBeNull();
+  });
+
+  it('explains how to allow the location when it is denied', async () => {
+    const g = fakeGeo();
+    render(<App network={NETWORK} maps={MAPS} geolocator={g.geo} />);
+    await userEvent.click(screen.getByRole('button', { name: 'המיקום שלי' }));
+    g.fail('denied');
+    const help = screen.getByRole('region', { name: 'עזרה במיקום' });
+    expect(help).toHaveTextContent('הגישה למיקום חסומה');
+    await userEvent.click(within(help).getByRole('button', { name: 'סגירה' }));
+    expect(screen.queryByRole('region', { name: 'עזרה במיקום' })).toBeNull();
+
+    // The layers picker shows the error too, with a way back to the help.
+    await userEvent.click(screen.getByRole('button', { name: 'שכבות' }));
+    expect(screen.getByRole('checkbox', { name: /המיקום שלי/ })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'איך מאפשרים מיקום?' }));
+    expect(screen.getByRole('region', { name: 'עזרה במיקום' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'שכבות' })).toBeNull();
+  });
+
+  it('saves my location as a place of interest, with my name and without Google details', async () => {
+    const g = fakeGeo();
+    const store = createMemoryStore();
+    render(<App network={NETWORK} maps={MAPS} places={store} geolocator={g.geo} />);
+    await userEvent.click(screen.getByRole('button', { name: 'המיקום שלי' }));
+    g.fix(12);
+    await userEvent.click(screen.getByRole('button', { name: 'location dot' }));
+
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'שם המקום' });
+    expect(name.value).toMatch(/^מיקום שמור, /);
+    expect(screen.queryByRole('button', { name: 'פרטים מגוגל' })).toBeNull();
+    await userEvent.clear(name);
+    await userEvent.type(name, 'הבית');
+    await userEvent.click(screen.getByRole('button', { name: 'שמירה כמקום מעניין' }));
+
+    expect(screen.getByTestId('pins')).toHaveAttribute('data-names', 'הבית');
+    // The saved place has no Google place, so its card has no Google details either.
+    expect(screen.queryByRole('button', { name: 'פרטים מגוגל' })).toBeNull();
+  });
+
+  it('keeps a very approximate location from being saved as it is', async () => {
+    const g = fakeGeo();
+    render(<App network={NETWORK} maps={MAPS} places={createMemoryStore()} geolocator={g.geo} />);
+    await userEvent.click(screen.getByRole('button', { name: 'המיקום שלי' }));
+    g.fix(3000);
+    await userEvent.click(screen.getByRole('button', { name: 'location dot' }));
+    expect(screen.getByRole('note')).toHaveTextContent('המיקום משוער מאוד (±3.0 ק״מ)');
+    expect(screen.getByRole('button', { name: 'שמירה כמקום מעניין' })).toBeDisabled();
   });
 });
