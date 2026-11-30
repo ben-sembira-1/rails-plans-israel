@@ -1,7 +1,7 @@
 {
   "name": "rails-plans-israel",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Planned light rail, metro and Israel Railways lines of Gush Dan on a map with a playable works timeline",
   "type": "module",
   "license": "UNLICENSED",
@@ -10,6 +10,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:cert": "bash scripts/dev-cert.sh",
+    "dev:https": "DEV_HTTPS=1 vite --host",
+    "preview:https": "DEV_HTTPS=1 vite preview --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",

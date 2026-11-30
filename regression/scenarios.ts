@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, BrowserContextOptions, Page } from '@playwright/test';
 
 /**
  * The regression list: every PR is screenshotted in each scenario, in each layout, and compared with earlier
@@ -276,6 +276,43 @@ export class Ui {
     await this.page.locator(popup).waitFor({ timeout: 10000 });
   }
 
+  /**
+   * The "my location" button on the map, or null in versions without one. Like the layers button, it is a Google
+   * map control: wait for it.
+   */
+  private async locateButton() {
+    const button = this.page.getByRole('button', { name: 'המיקום שלי', exact: true });
+    try {
+      await button.waitFor({ timeout: 20000 });
+      return button;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Taps "my location" and waits for the dot (or, with `expect: 'help'`, for the help card). The scenario's browser
+   * context decides what the browser answers (see `AT_AZRIELI` and `denyLocation`).
+   */
+  async showMyLocation(expect: 'dot' | 'help' = 'dot'): Promise<void> {
+    const button = await this.locateButton();
+    if (!button) throw new NotApplicable('this version has no "my location" button');
+    await button.click();
+    if (expect === 'help') {
+      await this.page.getByRole('region', { name: 'עזרה במיקום' }).waitFor({ timeout: 10000 });
+      return;
+    }
+    await this.page.locator('.me-dot').waitFor({ timeout: 15000 });
+    // The map pans and zooms to the dot; let it finish before the next step or the screenshot.
+    await this.page.waitForTimeout(1200);
+  }
+
+  /** Taps the location dot and waits for the card that saves it as a place. */
+  async openMyLocationCard(): Promise<void> {
+    await this.page.locator('.me-dot').click();
+    await this.page.getByRole('textbox', { name: 'שם המקום' }).waitFor({ timeout: 10000 });
+  }
+
   /** Opens Google's details panel from the open place card. */
   async openDetails(): Promise<void> {
     const details = this.page.getByRole('button', { name: 'פרטים מגוגל' });
@@ -289,6 +326,34 @@ export interface Scenario {
   readonly id: string;
   readonly title: string;
   readonly run: (ui: Ui) => Promise<void>;
+  /** Extra browser context settings, e.g. a granted location (default: none, so location is never asked). */
+  readonly context?: BrowserContextOptions;
+  /** Runs on the new context before the page opens (e.g. to make the browser refuse location). */
+  readonly prepare?: (context: BrowserContext) => Promise<void>;
+}
+
+/** A browser that allows location and is at Azrieli (precise, ±12 m). */
+const AT_AZRIELI: BrowserContextOptions = {
+  permissions: ['geolocation'],
+  geolocation: { latitude: 32.0744, longitude: 34.792, accuracy: 12 },
+};
+
+/**
+ * A browser that refuses location, like a user who tapped "Don't allow" (or iOS with Location Services off): every
+ * request fails at once with PERMISSION_DENIED.
+ */
+async function denyLocation(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const denied = { code: 1, message: 'User denied Geolocation', PERMISSION_DENIED: 1 };
+    const fail = (_ok: unknown, err?: (e: unknown) => void) => {
+      setTimeout(() => err?.(denied), 50);
+      return 1;
+    };
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: fail, watchPosition: fail, clearWatch: () => undefined },
+    });
+  });
 }
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -363,6 +428,44 @@ export const SCENARIOS: readonly Scenario[] = [
       await ui.goToMilestone('2028Q2');
       if ((await note.count()) === 0) throw new NotApplicable('this version has no "what changed" note');
       await ui.closePanel();
+    },
+  },
+  {
+    id: 'my-location',
+    title: 'My location: the dot and its accuracy circle at Azrieli, after tapping "my location"',
+    context: AT_AZRIELI,
+    run: async (ui) => {
+      await ui.closePanel();
+      await ui.showMyLocation();
+    },
+  },
+  {
+    id: 'my-location-layers',
+    title: 'Layers picker with my location on (its row shows the accuracy)',
+    context: AT_AZRIELI,
+    run: async (ui) => {
+      await ui.closePanel();
+      await ui.showMyLocation();
+      await ui.openLayers();
+    },
+  },
+  {
+    id: 'my-location-denied',
+    title: 'My location refused: the help card with the steps to allow it',
+    prepare: denyLocation,
+    run: async (ui) => {
+      await ui.closePanel();
+      await ui.showMyLocation('help');
+    },
+  },
+  {
+    id: 'save-my-location',
+    title: 'Saving my location as a place: the card with its editable name',
+    context: AT_AZRIELI,
+    run: async (ui) => {
+      await ui.closePanel();
+      await ui.showMyLocation();
+      await ui.openMyLocationCard();
     },
   },
   {

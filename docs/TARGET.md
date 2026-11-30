@@ -78,6 +78,19 @@ point in time:
   clicking one shows it on the map).
 - Places and comments are saved in Firebase **per user**: only the (approved) user can read or change their own.
 
+### My location
+
+- A **"my location" button** on the map (next to the zoom buttons) shows the user's position, live, as an ink dot
+  in a circle as wide as its accuracy, and centers the map on it. It asks for permission only after the tap, and
+  explains a refusal with the steps for the user's platform (iOS, Android, other), including in-app browsers.
+- The **layers picker** has a "my location" switch: off hides the dot and stops watching. The dot shows the
+  position now at every time on the timeline, and turns gray when it hasn't been updated for a minute.
+- A tap on the dot opens a card to **save the spot as a place of interest**, with an editable name (the street
+  address, or a dated default) and a draggable pin; an approximate location (over 500 m) must be corrected first.
+- **Privacy**: the position stays in the browser (never sent, stored, or put in links) unless saved as a place;
+  only the on/off choice is remembered, and it resumes on load only when permission is already granted. Details
+  in [LIVE_LOCATION.md](LIVE_LOCATION.md).
+
 ### Layout
 
 - The look: ink on cool white (IBM Plex Sans Hebrew). Color is used only for what the map means (lines, works,
@@ -119,6 +132,8 @@ point in time:
 ### Engineering
 
 - Vite + React + TypeScript with the strictest compiler settings, and strict ESLint.
+- Local testing on phones over HTTPS (`npm run dev:cert`, `npm run dev:https`) with a certificate made on the
+  developer's computer and never committed.
 - Data lives in JSON (`src/data/network.json`), typed by `src/data/schema.ts`, and validated by unit tests.
 - Domain logic (time steps, formatting, status at a time, events) is pure TypeScript with unit tests.
 - `pre-commit` runs formatting, linting, type checks and a secret scan (gitleaks) locally and in CI. CI also scans

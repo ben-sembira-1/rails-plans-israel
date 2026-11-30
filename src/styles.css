@@ -1189,13 +1189,152 @@ h3 {
   background: var(--works-heavy);
 }
 
+/* "My location": a Google map control next to the zoom buttons, with a help card that opens above it. */
+.locate-ctl {
+  position: relative;
+  margin: 10px;
+}
+
+.map-ctl-btn.locate-btn {
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+
+.locate-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.locate-btn .fill {
+  fill: currentcolor;
+}
+
+.locate-btn.busy svg {
+  animation: locate-busy 1s ease-in-out infinite alternate;
+}
+
+@keyframes locate-busy {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.3;
+  }
+}
+
+.locate-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 300px;
+  max-width: calc(100vw - 80px);
+  max-height: min(60vh, 460px, var(--room, 100vh));
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-float);
+  box-shadow: var(--shadow-float);
+  font: 13px/1.45 var(--font);
+  color: var(--ink);
+  text-align: start;
+}
+
+.locate-pop > b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.locate-steps {
+  margin: 8px 0 12px;
+  padding-inline-start: 18px;
+}
+
+/* The help card has its own padding (the 10px under .place-actions is for Google's popups). */
+.locate-pop .place-actions {
+  padding-bottom: 0;
+}
+
+.locate-steps li + li {
+  margin-top: 6px;
+}
+
+/* The user's position: ink, not Google's blue (blue is the M1 line here). */
+.me-dot {
+  position: relative;
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow:
+    0 0 0 1px rgb(23 32 42 / 35%),
+    0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.me-dot::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  opacity: 0;
+  animation: me-pulse 2.4s ease-out infinite;
+}
+
+.me-dot.stale {
+  background: var(--ink-faint);
+}
+
+.me-dot.stale::after {
+  animation: none;
+}
+
+@keyframes me-pulse {
+  from {
+    opacity: 0.5;
+    transform: scale(0.5);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.me-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(23 32 42 / 35%);
+}
+
+.layers-pop .layer-help {
+  display: block;
+  margin: 2px 4px 4px;
+  font-size: 12.5px;
+}
+
+.layers-pop .layer-note {
+  margin: 4px 4px 2px;
+  font-size: 12px;
+}
+
 .layers-pop {
   /* Opens above the button, over the map, so Google doesn't have to move its controls. */
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
   width: 300px;
-  max-height: min(70vh, 560px);
+  /* --room: the height free above the button, under the search box (useRoomAbove). */
+  max-height: min(70vh, 560px, var(--room, 100vh));
   overflow-y: auto;
   padding: 12px 14px;
   background: var(--surface);
@@ -1907,12 +2046,41 @@ h3 {
   font-weight: 600;
 }
 
+/* The card of the user's own location is a little wider, so its editable name fits. */
+.place-card:has(.place-name-input) {
+  min-width: 270px;
+}
+
+.place-name-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font: 600 14px/1.3 var(--font);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.place-name-input:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+
+.place-notice {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
 .place-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  /* Google's popup has little padding of its own at the bottom. */
-  padding-bottom: 6px;
+  /* Google's popup has little padding of its own at the bottom: keep the buttons 8px or more from its edge. */
+  padding-bottom: 10px;
 }
 
 .comments {
@@ -2327,7 +2495,29 @@ h3 {
 
   .layers-pop {
     width: min(300px, calc(100vw - 20px));
-    max-height: 55dvh;
+    max-height: min(55dvh, var(--room, 100dvh));
+    padding: 8px 12px;
+  }
+
+  /* Tighter rows on a phone, where the map is short, so the whole picker fits under the search box. */
+  .layers-pop h3 {
+    margin: 2px 0;
+  }
+
+  .layers-pop h3 + .legend {
+    margin-bottom: 4px;
+  }
+
+  .layers-pop .layer-note {
+    margin: 2px 4px 0;
+  }
+
+  .layers-pop .layer-row {
+    padding-block: 2px;
+  }
+
+  .layers-pop .icon-btn.small {
+    height: 24px;
   }
 }
 

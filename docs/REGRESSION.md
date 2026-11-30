@@ -14,7 +14,11 @@ scenario when a new panel or state is added, and update the steps when the UI ch
 | `works-closeup`         | Close-up of the Purple Line heavy works on Allenby (zoom 16): the 20 m / 100 m zones |
 | `construction-layer`    | City construction near Allenby at zoom 17: sites with their 20 m / 50 m noise zones  |
 | `construction-overview` | City construction at zoom 14: projects counted per area (bubbles), single dots       |
-| `layers-picker`         | The layers picker open on the map: line and construction toggles                     |
+| `layers-picker`         | The layers picker open on the map: line, construction and location toggles           |
+| `my-location`           | "My location" on, at Azrieli (±12 m): the dot and its accuracy circle                |
+| `my-location-layers`    | The layers picker with my location on: its row shows the accuracy                    |
+| `my-location-denied`    | Location refused by the browser: the help card above the "my location" button        |
+| `save-my-location`      | A tap on the dot: the card to save the spot as a place, with its editable name       |
 | `what-changed`          | After moving to 2028Q2 from today: the "what changed" note over the map              |
 | `about-dialog`          | The "about" dialog                                                                   |
 | `construction-popup`    | The popup of a construction site (Allenby 110)                                       |
@@ -23,6 +27,10 @@ scenario when a new panel or state is added, and update the steps when the UI ch
 | `places-tab`            | Side panel open on the places of interest tab, with one saved place                  |
 | `details-panel`         | Google's place details panel open on the right, side panel closed                    |
 | `places-and-details`    | Places tab and the details panel open together                                       |
+
+A scenario can set its own browser context (`context`, e.g. a granted location at a fixed spot) and prepare it
+before the page opens (`prepare`, e.g. a browser that refuses location); the others never grant location, so the
+app never asks.
 
 Each scenario is captured in two layouts: **desktop** (1440×900) and **phone** (390×844). A scenario that an
 `master` can't show yet (a state the PR adds) is recorded as `n/a` for `master`.
