@@ -1252,6 +1252,11 @@ h3 {
   padding-inline-start: 18px;
 }
 
+/* The help card has its own padding (the 10px under .place-actions is for Google's popups). */
+.locate-pop .place-actions {
+  padding-bottom: 0;
+}
+
 .locate-steps li + li {
   margin-top: 6px;
 }
@@ -2074,8 +2079,8 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  /* Google's popup has little padding of its own at the bottom. */
-  padding-bottom: 6px;
+  /* Google's popup has little padding of its own at the bottom: keep the buttons 8px or more from its edge. */
+  padding-bottom: 10px;
 }
 
 .comments {
@@ -2491,6 +2496,28 @@ h3 {
   .layers-pop {
     width: min(300px, calc(100vw - 20px));
     max-height: min(55dvh, var(--room, 100dvh));
+    padding: 8px 12px;
+  }
+
+  /* Tighter rows on a phone, where the map is short, so the whole picker fits under the search box. */
+  .layers-pop h3 {
+    margin: 2px 0;
+  }
+
+  .layers-pop h3 + .legend {
+    margin-bottom: 4px;
+  }
+
+  .layers-pop .layer-note {
+    margin: 2px 4px 0;
+  }
+
+  .layers-pop .layer-row {
+    padding-block: 2px;
+  }
+
+  .layers-pop .icon-btn.small {
+    height: 24px;
   }
 }
 

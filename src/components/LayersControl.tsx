@@ -37,7 +37,7 @@ function LocationLegend({ state, enabled, onToggle, onHelp }: LocationPanelInfo)
           איך מאפשרים מיקום?
         </button>
       )}
-      <p className="note layer-note">המיקום מוצג רק במכשיר שלכם, ולא נשמר אלא אם תשמרו אותו כמקום מעניין.</p>
+      <p className="note layer-note">המיקום נשאר רק במכשיר שלכם.</p>
     </div>
   );
 }
