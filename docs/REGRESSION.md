@@ -61,7 +61,7 @@ In CI this whole process runs when the owner adds the `agent:finish` label ([CI-
 
 1. Open the PR as a **draft**.
 2. Run the regression, then upload the images with `scripts/upload-pr-assets.sh <n>` (to the `pr-assets` branch
-   under `pr-<n>/regression/`, Git LFS).
+   under `pr-<n>/regression/`, Git LFS). Each upload resets `pr-assets` to a fresh orphan commit holding only that PR's screenshots, dropping older PR uploads so LFS objects cannot accumulate; screenshot links in older PRs therefore stop working after the next upload.
 3. Evaluate every comparison sheet: what changed against `master`, and whether each change is intended.
 4. Do the **controls check** (below) on every full-size image.
 5. Write the PR description in this order:
